@@ -1,0 +1,14 @@
+# Virtual environment
+.venv/
+venv/
+
+# Runtime artifacts
+__pycache__/
+*.pyc
+
+# Project data (per-URL snapshots, change log) — keep urls.txt
+data/
+changes.log
+
+# unput urls
+urls.txt

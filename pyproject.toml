@@ -1,0 +1,5 @@
+[tool.pyright]
+# Target the interpreter the project actually runs on.
+pythonVersion = "3.11"
+venvPath = "."
+venv = ".venv"
