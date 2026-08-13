@@ -50,6 +50,20 @@ def process_url(url: str) -> dict[str, object] | None:
         store.append_changelog(BASE_DIR, error_entry)
         return None
 
+    # A non-2xx response (e.g. a leftover 4xx after retries are exhausted)
+    # carries no real case data — parsing it would produce a snapshot full of
+    # nulls and flood the changelog. Drop it instead of persisting it.
+    if not (200 <= status < 300):
+        logging.error("non-success status %d for %s; skipping", status, url)
+        error_entry = {
+            "ts": _now(),
+            "url": url,
+            "kind": "fetch_error",
+            "error": f"HTTP {status}",
+        }
+        store.append_changelog(BASE_DIR, error_entry)
+        return None
+
     try:
         snapshot: dict[str, object] = parsers.parse(html, url, http_status=status)
     except Exception as exc:  # noqa: BLE001
