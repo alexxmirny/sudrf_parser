@@ -54,7 +54,8 @@ something changed**. The first run just records baselines (no log line).
 powershell -ExecutionPolicy Bypass -File .\install_task.ps1
 ```
 
-This registers a daily task `SudRFParser` at 09:00. Run it on demand with
+This registers a daily task `SudRFParser` at 22:00. Pass a different time
+with `-Time`, e.g. `-Time 09:00`. Run it on demand with
 `Start-ScheduledTask -TaskName SudRFParser`. Notifications only appear for the
 user who owns the task, logged in at run time.
 
