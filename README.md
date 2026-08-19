@@ -48,6 +48,17 @@ Snapshots are written to `data/<url-hash>.json` (one per watched URL).
 `changes.log` is JSONL and gets **one new line per URL per run only when
 something changed**. The first run just records baselines (no log line).
 
+## Test the notification
+
+```powershell
+.venv\Scripts\python run.py --test-notify
+```
+
+Fires one sample toast without fetching anything. Exit code 0 means the toast
+was handed to Windows. If nothing appeared, check **Settings → System →
+Notifications** (and Do Not Disturb) — toasts are attributed to Python. From
+Task Scheduler, toasts only appear when the task's owner is logged in.
+
 ## Schedule it daily
 
 ```powershell

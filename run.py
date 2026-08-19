@@ -9,6 +9,7 @@ For every URL in ``urls.txt``:
 5. after all URLs -> fire one Windows toast if anything changed
 
 Run once a day via Windows Task Scheduler (see ``install_task.ps1``).
+Run with ``--test-notify`` to fire a sample toast without fetching anything.
 """
 
 from __future__ import annotations
@@ -109,8 +110,30 @@ def process_url(url: str) -> dict[str, object] | None:
     return record
 
 
+def _test_notify() -> int:
+    """Fire a sample toast so the notification path can be checked standalone."""
+    sample: list[dict[str, object]] = [
+        {
+            "url": "https://sudrf.ru/",
+            "identity": {"case_number": "1-999/2026"},
+            "summary": "Тест уведомлений — проверка настроек Windows",
+        }
+    ]
+    log.info("sending test toast...")
+    if notify.notify_changes(sample):
+        log.info("test toast sent")
+        log.info(
+            "if nothing popped up, check Windows notification settings and Do Not Disturb"
+        )
+        return 0
+    log.warning("test toast was NOT sent; see messages above")
+    return 1
+
+
 def main() -> int:
     _configure_logging()
+    if "--test-notify" in sys.argv[1:]:
+        return _test_notify()
     urls_path = BASE_DIR / "urls.txt"
     urls = store.read_urls(urls_path)
     log.info("processing %d url(s)", len(urls))
@@ -121,8 +144,8 @@ def main() -> int:
         if record is not None:
             changed.append(record)
 
-    if changed:
-        notify.notify_changes(changed)
+    if changed and not notify.notify_changes(changed):
+        log.warning("failed to notify about %d changed url(s)", len(changed))
 
     log.info("done; %d url(s) changed", len(changed))
     return 0

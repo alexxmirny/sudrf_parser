@@ -66,7 +66,7 @@ for a URL just stores a baseline (no log line).
 | `sudrf_parser/parsers.py` | registry + first-instance + cassation HTML parsers. |
 | `sudrf_parser/diff.py` | Field-level diff, summary, human-readable render. |
 | `sudrf_parser/store.py` | `urls.txt`, snapshots, changelog. |
-| `sudrf_parser/notify.py` | Windows toast (degrades silently off-Windows). |
+| `sudrf_parser/notify.py` | Windows toast (degrades silently off-Windows). Smoke-test with `python run.py --test-notify`. |
 
 ## Page layouts
 

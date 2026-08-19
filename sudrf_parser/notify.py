@@ -11,17 +11,17 @@ from typing import cast
 log = logging.getLogger(__name__)
 
 
-def notify_changes(change_groups: list[dict[str, object]]) -> None:
+def notify_changes(change_groups: list[dict[str, object]]) -> bool:
     """Fire a single toast summarising every changed URL for this run.
 
     Each entry is a changelog record with at least ``url``, ``identity``/
-    ``case_number`` and ``summary``.
+    ``case_number`` and ``summary``. Returns True if a toast was sent.
     """
     try:
         from win11toast import toast
-    except Exception:  # noqa: BLE001 — not Windows or lib missing
-        log.info("toast notification skipped (win11toast unavailable)")
-        return
+    except Exception as exc:  # noqa: BLE001 — not Windows or lib missing
+        log.info("toast notification skipped (win11toast unavailable: %s)", exc)
+        return False
 
     title = f"СудДело: изменения по {len(change_groups)} делу(ам)"
 
@@ -42,3 +42,6 @@ def notify_changes(change_groups: list[dict[str, object]]) -> None:
         _ = toast(title, body)
     except Exception as exc:  # noqa: BLE001
         log.warning("toast notification failed: %s", exc)
+        return False
+    log.info("toast sent (%d group(s))", len(change_groups))
+    return True
