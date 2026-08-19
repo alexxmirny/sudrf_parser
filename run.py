@@ -21,6 +21,8 @@ from typing import cast
 
 from sudrf_parser import diff, fetcher, notify, parsers, store
 
+log = logging.getLogger(__name__)
+
 BASE_DIR = Path(__file__).resolve().parent
 
 
@@ -40,7 +42,7 @@ def process_url(url: str) -> dict[str, object] | None:
     try:
         status, html = fetcher.fetch(url)
     except Exception as exc:  # noqa: BLE001
-        logging.error("fetch failed for %s: %s", url, exc)
+        log.error("fetch failed for %s: %s", url, exc)
         error_entry: dict[str, object] = {
             "ts": _now(),
             "url": url,
@@ -54,7 +56,7 @@ def process_url(url: str) -> dict[str, object] | None:
     # carries no real case data — parsing it would produce a snapshot full of
     # nulls and flood the changelog. Drop it instead of persisting it.
     if not (200 <= status < 300):
-        logging.error("non-success status %d for %s; skipping", status, url)
+        log.error("non-success status %d for %s; skipping", status, url)
         error_entry = {
             "ts": _now(),
             "url": url,
@@ -66,8 +68,8 @@ def process_url(url: str) -> dict[str, object] | None:
 
     try:
         snapshot: dict[str, object] = parsers.parse(html, url, http_status=status)
-    except Exception as exc:  # noqa: BLE001
-        logging.exception("parse failed for %s", url)
+    except Exception as exc:
+        log.exception("parse failed for %s", url)
         error_entry = {
             "ts": _now(),
             "url": url,
@@ -82,12 +84,12 @@ def process_url(url: str) -> dict[str, object] | None:
     store.save_snapshot(BASE_DIR, uid, snapshot)
 
     if previous is None:
-        logging.info("baseline saved for %s", url)
+        log.info("baseline saved for %s", url)
         return None
 
     changes = diff.diff_snapshots(previous, snapshot)
     if not changes:
-        logging.info("no changes for %s", url)
+        log.info("no changes for %s", url)
         return None
 
     identity = cast(dict[str, object], snapshot.get("identity") or {})
@@ -103,7 +105,7 @@ def process_url(url: str) -> dict[str, object] | None:
         "changes": [diff.render(c) for c in changes],
     }
     store.append_changelog(BASE_DIR, record)
-    logging.info("CHANGE detected for %s (%s)", url, record["summary"])
+    log.info("CHANGE detected for %s (%s)", url, record["summary"])
     return record
 
 
@@ -111,7 +113,7 @@ def main() -> int:
     _configure_logging()
     urls_path = BASE_DIR / "urls.txt"
     urls = store.read_urls(urls_path)
-    logging.info("processing %d url(s)", len(urls))
+    log.info("processing %d url(s)", len(urls))
 
     changed: list[dict[str, object]] = []
     for url in urls:
@@ -122,7 +124,7 @@ def main() -> int:
     if changed:
         notify.notify_changes(changed)
 
-    logging.info("done; %d url(s) changed", len(changed))
+    log.info("done; %d url(s) changed", len(changed))
     return 0
 
 
