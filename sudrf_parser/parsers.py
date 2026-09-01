@@ -287,8 +287,12 @@ def _parse_publish_info(content: Tag) -> dict[str, str | None] | None:
     if node is None:
         return None
     text = _line(node)
-    pub = re.search(r"опубликован[а-яё]*\s+(\d{2}\.\d{2}\.\d{4}\s+\d{2}:\d{2})", text, re.I)
-    mod = re.search(r"изменен[а-яё]*\s+(\d{2}\.\d{2}\.\d{4}\s+\d{2}:\d{2})", text, re.I)
+    pub = re.search(
+        r"опубликован[а-яё]*\s+(\d{2}\.\d{2}\.\d{4}\s+\d{2}:\d{2})", text, re.IGNORECASE
+    )
+    mod = re.search(
+        r"изменен[а-яё]*\s+(\d{2}\.\d{2}\.\d{4}\s+\d{2}:\d{2})", text, re.IGNORECASE
+    )
     if not pub and not mod:
         return None
     return {
@@ -544,7 +548,8 @@ def parse_registry(html: str, url: str, *, http_status: int = 200) -> dict[str, 
             if len(cells) < 2:
                 continue
 
-            def col(pred: str) -> str:
+            # Default arg binds this row's cells now, not at call time.
+            def col(pred: str, cells: list[Tag] = cells) -> str:
                 p = pred.strip().lower()
                 idx = next(
                     (i for i, h in enumerate(headers) if h.strip().lower() == p),

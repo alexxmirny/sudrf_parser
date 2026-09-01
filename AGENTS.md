@@ -44,8 +44,14 @@ where relevant, running `run.py` against `urls.txt`.
    honoring `Retry-After`. Raises `RuntimeError` if all attempts fail.
 2. **guard** — a non-2xx response is treated as a failure: a `fetch_error` line
    is appended to `changes.log` and the data is **dropped** (no snapshot
-   written, no diff). Never persist a failed response — it produces a
-   null-filled snapshot and floods the changelog.
+   written, no diff). A 2xx page whose parse carries `meta.warnings`
+   (`main_section_missing`, `registry_table_not_found`, `tab_cont_mismatch`)
+   is dropped the same way with a `parse_warning` line — sudrf sometimes
+   serves half-rendered pages that would otherwise wipe good data. In every
+   dropped-with-a-body case the raw HTML is dumped to
+   `data/html/<utc-ts>_<uid>.html` (newest 5 per URL kept) and referenced
+   from the log line via its `html` field, so failures can be diagnosed
+   offline. Never persist a failed or broken response.
 3. **parse** (`sudrf_parser/parsers.py`) — dispatches by URL to
    `parse_registry` (`name_op=r_juid`) or `parse_case` (`name_op=case`).
 4. **diff** (`sudrf_parser/diff.py`) — field-level diff against the prior
@@ -60,13 +66,15 @@ for a URL just stores a baseline (no log line).
 ## Module map
 
 | File | Responsibility |
-|---|---|
-| `run.py` | Daily entry point; orchestrates fetch→parse→diff→store→notify. |
+| --- | --- |
+| `run.py` | Daily entry point; fetch→parse→diff→store→notify. |
 | `sudrf_parser/fetcher.py` | HTTP, retries, timeouts, windows-1251 decode. |
-| `sudrf_parser/parsers.py` | registry + first-instance + cassation HTML parsers. |
+| `sudrf_parser/parsers.py` | Registry + first-instance + cassation parsers. |
 | `sudrf_parser/diff.py` | Field-level diff, summary, human-readable render. |
-| `sudrf_parser/store.py` | `urls.txt`, snapshots, changelog. |
-| `sudrf_parser/notify.py` | Windows toast (degrades silently off-Windows). Smoke-test with `python run.py --test-notify`. |
+| `sudrf_parser/store.py` | URL list, snapshots, changelog, raw-HTML dumps. |
+| `sudrf_parser/notify.py` | Windows toast; degrades silently off-Windows. |
+
+Smoke-test the toast with `python run.py --test-notify`.
 
 ## Page layouts
 
@@ -112,7 +120,10 @@ do not commit them. `urls.txt` is the user's watched-URL list.
 - **Don't persist failed fetches.** If the fetcher returns a non-2xx status or
   raises, `process_url` drops the data and logs `fetch_error`. A bad response
   parsed into a null-filled snapshot is the bug that introduced the
-  drop-on-failure guard — keep it.
+  drop-on-failure guard — keep it. The same applies to parses with
+  `meta.warnings`: the page came back 2xx but broken (partial render), the
+  result is dropped with a `parse_warning` line, and a stored snapshot that
+  somehow still has warnings is re-baselined instead of diffed.
 - **sudrf.ru is slow and rate-limits (HTTP 429).** Retries + `Retry-After`
   handling exist precisely because of this; don't tighten timeouts or remove
   retries.

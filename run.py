@@ -31,6 +31,24 @@ def _now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
+def _snapshot_warnings(snapshot: dict[str, object] | None) -> list[str]:
+    """A snapshot's ``meta.warnings`` (empty when absent).
+
+    Non-empty warnings mean the parser saw a broken page (missing main
+    section, missing registry table, tab/content mismatch): the snapshot is
+    null-filled in the missing sections and must not be trusted.
+    """
+    if snapshot is None:
+        return []
+    meta = cast(dict[str, object] | None, snapshot.get("meta"))
+    if meta is None:
+        return []
+    warnings = cast(list[object] | None, meta.get("warnings"))
+    if warnings is None:
+        return []
+    return [str(w) for w in warnings]
+
+
 def _configure_logging() -> None:
     logging.basicConfig(
         level=logging.INFO,
@@ -53,6 +71,8 @@ def process_url(url: str) -> dict[str, object] | None:
         store.append_changelog(BASE_DIR, error_entry)
         return None
 
+    uid = store.url_id(url)
+
     # A non-2xx response (e.g. a leftover 4xx after retries are exhausted)
     # carries no real case data — parsing it would produce a snapshot full of
     # nulls and flood the changelog. Drop it instead of persisting it.
@@ -63,6 +83,7 @@ def process_url(url: str) -> dict[str, object] | None:
             "url": url,
             "kind": "fetch_error",
             "error": f"HTTP {status}",
+            "html": store.save_raw_html(BASE_DIR, uid, html),
         }
         store.append_changelog(BASE_DIR, error_entry)
         return None
@@ -76,16 +97,44 @@ def process_url(url: str) -> dict[str, object] | None:
             "url": url,
             "kind": "parse_error",
             "error": str(exc),
+            "html": store.save_raw_html(BASE_DIR, uid, html),
         }
         store.append_changelog(BASE_DIR, error_entry)
         return None
 
-    uid = store.url_id(url)
+    # A 2xx response can still be a broken page (rate-limit soft-error,
+    # partial render): the parser flags those via meta.warnings and the
+    # snapshot comes back null-filled in the missing sections. Persisting it
+    # would wipe good data and flood the changelog — drop it like a failed
+    # fetch. The raw page is dumped to data/html/ for later diagnosis.
+    parse_warnings = _snapshot_warnings(snapshot)
+    if parse_warnings:
+        log.error(
+            "parse warnings for %s: %s; skipping", url, ", ".join(parse_warnings)
+        )
+        warning_entry: dict[str, object] = {
+            "ts": _now(),
+            "url": url,
+            "kind": "parse_warning",
+            "warnings": parse_warnings,
+            "html": store.save_raw_html(BASE_DIR, uid, html),
+        }
+        store.append_changelog(BASE_DIR, warning_entry)
+        return None
+
     previous = store.load_snapshot(BASE_DIR, uid)
     store.save_snapshot(BASE_DIR, uid, snapshot)
 
     if previous is None:
         log.info("baseline saved for %s", url)
+        return None
+
+    # The stored snapshot may itself have been saved from a broken page
+    # (before the guard above existed): diffing against it would emit a
+    # bogus "everything changed" record. It has already been overwritten
+    # with good data above — re-baseline silently.
+    if _snapshot_warnings(previous):
+        log.warning("previous snapshot for %s had warnings; re-baselined", url)
         return None
 
     changes = diff.diff_snapshots(previous, snapshot)

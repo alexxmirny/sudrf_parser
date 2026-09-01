@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import cast
 
@@ -13,6 +14,8 @@ log = logging.getLogger(__name__)
 DATA_DIR = "data"
 SNAPSHOTS_DIR = "data"  # snapshots live directly under data/
 CHANGELOG = "changes.log"
+RAW_HTML_DIR = "html"  # dumps of pages that failed, under data/
+RAW_HTML_KEEP_PER_URL = 5  # prune older dumps, keep the newest N per URL
 
 
 def read_urls(path: Path) -> list[str]:
@@ -65,3 +68,25 @@ def append_changelog(base: Path, entry: dict[str, object]) -> None:
     path = base / CHANGELOG
     with path.open("a", encoding="utf-8") as fh:
         _ = fh.write(json.dumps(entry, ensure_ascii=False) + "\n")
+
+
+def save_raw_html(base: Path, uid: str, html: str) -> str:
+    """Dump the raw HTML of a page that failed, for later diagnosis.
+
+    Returns the dump path relative to *base* (e.g.
+    ``data/html/<utc-ts>_<uid>.html``) so it can be referenced from a
+    changelog entry. Only the newest ``RAW_HTML_KEEP_PER_URL`` dumps per
+    URL are kept.
+    """
+    raw_dir = _ensure_dirs(base) / RAW_HTML_DIR
+    raw_dir.mkdir(parents=True, exist_ok=True)
+    ts = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%f")
+    name = f"{ts}_{uid}.html"
+    _ = (raw_dir / name).write_text(html, encoding="utf-8")
+    dumps = sorted(raw_dir.glob(f"*_{uid}.html"), key=lambda p: p.name)
+    for stale in dumps[:-RAW_HTML_KEEP_PER_URL]:
+        try:
+            stale.unlink()
+        except OSError:
+            log.warning("could not prune old html dump %s", stale)
+    return f"{DATA_DIR}/{RAW_HTML_DIR}/{name}"
